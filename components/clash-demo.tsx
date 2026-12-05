@@ -1,0 +1,11 @@
+"use client";
+import { useState } from "react";
+import { Bot, Check, Copy, Swords, Users, Zap } from "lucide-react";
+export function ClashDemo() {
+  const [mode, setMode] = useState<"friend" | "bot">("friend");
+  const [code, setCode] = useState("CH-7K2P");
+  const [copied, setCopied] = useState(false);
+  function createRoom() { setCode("CH-" + Math.random().toString(36).slice(2, 6).toUpperCase()); setCopied(false); }
+  async function copyCode() { try { await navigator.clipboard.writeText(code); setCopied(true); } catch { setCopied(false); } }
+  return <div className="clash-widget"><div className="clash-widget-top"><div><div className="live-label"><span/> CLASH ARENA</div><h3>Who are you taking on?</h3><p>Pick your opponent. The rest is history.</p></div><div className="arena-emblem"><Swords size={25}/></div></div><div className="mode-picker"><button onClick={() => setMode("friend")} className={mode === "friend" ? "selected" : ""}><Users size={17}/><span><b>Challenge a friend</b><small>Bring your best rival</small></span>{mode === "friend" && <Check size={16}/>}</button><button onClick={() => setMode("bot")} className={mode === "bot" ? "selected" : ""}><Bot size={18}/><span><b>Battle an AI bot</b><small>Warm up or go all-in</small></span>{mode === "bot" && <Check size={16}/>}</button></div>{mode === "friend" ? <div className="room-code-panel"><div><span className="field-label">YOUR PRIVATE ROOM CODE</span><strong>{code}</strong></div><button className="copy-button" onClick={copyCode}>{copied ? <Check size={15}/> : <Copy size={15}/>} {copied ? "Copied" : "Copy code"}</button></div> : <div className="bot-levels"><span className="field-label">CHOOSE YOUR OPPONENT</span><div><button className="level-pill active">Rookie</button><button className="level-pill">Pro</button><button className="level-pill">Beast</button></div></div>}<button className="button button-lime clash-start" onClick={mode === "friend" ? createRoom : () => alert("AI opponent demo selected. Connect the Judge0 and AI providers to enable judged matches.")}>{mode === "friend" ? "Create a new room" : "Start AI battle"}<Zap size={16}/></button><div className="clash-widget-foot"><span><span className="online-dot"/> Matchmaking is ready</span><span>~ 15 min / match</span></div></div>;
+}

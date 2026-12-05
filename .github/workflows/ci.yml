@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: clash_dev
+          POSTGRES_PASSWORD: ci-password
+          POSTGRES_DB: coding_clash
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U clash_dev -d coding_clash"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://clash_dev:ci-password@localhost:5432/coding_clash?schema=public
+      SESSION_SECRET: ci-only-session-secret-at-least-32-characters
+      SEED_USER_PASSWORD: CI-Seed-Password-2026
+      E2E_STUDENT_PASSWORD: CI-Seed-Password-2026
+      APP_ORIGIN: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate
+      - run: npm run db:validate
+      - run: npx prisma migrate deploy
+      - run: npm run db:seed
+      - run: npm run typecheck
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

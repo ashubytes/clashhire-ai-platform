@@ -1,0 +1,485 @@
+// PostgreSQL data model. See docs/DATABASE.md for model details.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Enums ----------
+
+enum UserRole {
+  STUDENT
+  RECRUITER
+  ADMIN
+}
+
+enum CompanyMemberRole {
+  OWNER
+  RECRUITER
+  VIEWER
+}
+
+enum JobStatus {
+  DRAFT
+  PUBLISHED
+  PAUSED
+  CLOSED
+}
+
+enum ApplicationStatus {
+  APPLIED
+  SCREENING
+  ASSESSMENT
+  INTERVIEW
+  OFFER
+  REJECTED
+  WITHDRAWN
+}
+
+enum RoomStatus {
+  WAITING
+  IN_PROGRESS
+  FINISHED
+  EXPIRED
+  CANCELLED
+}
+
+enum MatchMode {
+  FRIEND_VS_FRIEND
+  STUDENT_VS_AI
+}
+
+enum MatchStatus {
+  IN_PROGRESS
+  FINISHED
+  ABORTED
+}
+
+enum RecruitmentDriveStatus {
+  DRAFT
+  OPEN
+  CLOSED
+}
+
+enum QuizStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+// ---------- Users and companies ----------
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         UserRole @default(STUDENT)
+  bio          String?  @db.VarChar(1000)
+  skills       String[] @default([])
+  avatarUrl    String?  @db.VarChar(500)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships    CompanyMembership[]
+  jobsCreated    Job[]
+  recruitmentDrives RecruitmentDrive[]
+  applications   Application[]
+  driveApplications DriveApplication[]
+  hostedRooms    CodingRoom[]
+  roomMemberships RoomParticipant[]
+  matchResults   MatchResult[]
+  interviewSessions InterviewSession[]
+  passwordResetTokens PasswordResetToken[]
+  resumeAnalyses ResumeAnalysis[]
+  quizzesCreated Quiz[]
+  quizSubmissions QuizSubmission[]
+  practiceSubmissions PracticeSubmission[]
+  matchmakingQueue MatchmakingQueue?
+
+  @@index([role])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model Company {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  website     String?
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  memberships CompanyMembership[]
+  jobs        Job[]
+  recruitmentDrives RecruitmentDrive[]
+  quizzes     Quiz[]
+}
+
+// Links a user to a company. A user can belong to several companies.
+model CompanyMembership {
+  id        String            @id @default(cuid())
+  userId    String
+  companyId String
+  role      CompanyMemberRole @default(RECRUITER)
+  createdAt DateTime          @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, companyId])
+  @@index([companyId])
+}
+
+// ---------- Hiring ----------
+
+model Job {
+  id              String    @id @default(cuid())
+  companyId       String
+  createdById     String?
+  title           String
+  description     String
+  location        String?
+  jobType         String?
+  experienceLevel String?
+  salaryRange     String?
+  deadline        DateTime?
+  skills          String[]
+  status          JobStatus @default(DRAFT)
+  publishedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy    User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  applications Application[]
+
+  @@index([companyId, status])
+  @@index([status, publishedAt])
+}
+
+model Application {
+  id             String            @id @default(cuid())
+  jobId          String
+  candidateId    String
+  status         ApplicationStatus @default(APPLIED)
+  coverNote      String?
+  recruiterNotes String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  job       Job  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  candidate User @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  // A candidate can apply to a job only once.
+  @@unique([jobId, candidateId])
+  @@index([jobId, status])
+  @@index([candidateId])
+}
+
+// A company-led hiring campaign can bundle coding and behavioral questions.
+model RecruitmentDrive {
+  id                   String                @id @default(cuid())
+  companyId            String
+  createdById          String?
+  title                String
+  roleTitle            String
+  description          String                @db.Text
+  location             String?
+  status               RecruitmentDriveStatus @default(DRAFT)
+  accessKeyHash        String
+  opensAt              DateTime?
+  closesAt             DateTime?
+  codingQuestionSlugs  String[]              @default([])
+  behavioralQuestions  String[]              @default([])
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  company      Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy    User?             @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  applications DriveApplication[]
+
+  @@index([companyId, status])
+  @@index([status, opensAt, closesAt])
+}
+
+model DriveApplication {
+  id                String            @id @default(cuid())
+  driveId           String
+  candidateId       String
+  status            ApplicationStatus @default(APPLIED)
+  behavioralAnswers String[]          @default([])
+  cameraCheckPassed Boolean           @default(false)
+  proctoringEvents  String[]           @default([])
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  drive     RecruitmentDrive @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  candidate User             @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@unique([driveId, candidateId])
+  @@index([driveId, status])
+  @@index([candidateId, createdAt])
+}
+
+// ---------- Coding Clash ----------
+
+model CodingRoom {
+  id              String     @id @default(cuid())
+  code            String     @unique // short join code, e.g. "K7QX2M"
+  hostId          String
+  language        String
+  difficulty      String
+  challengeSlug   String?
+  durationMinutes Int
+  status          RoomStatus @default(WAITING)
+  expiresAt       DateTime
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  host         User              @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  participants RoomParticipant[]
+  matches      Match[]
+
+  @@index([hostId])
+  @@index([status, expiresAt])
+}
+
+model RoomParticipant {
+  id       String    @id @default(cuid())
+  roomId   String
+  userId   String
+  isReady  Boolean   @default(false)
+  joinedAt DateTime  @default(now())
+  leftAt   DateTime?
+
+  room CodingRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+  @@index([userId])
+}
+
+// One game played in a room. A room can host rematches, so one room has many matches.
+model Match {
+  id          String      @id @default(cuid())
+  roomId      String
+  mode        MatchMode
+  status      MatchStatus @default(IN_PROGRESS)
+  problemSlug String
+  // Set only for STUDENT_VS_AI. Always show this to users as a simulated opponent.
+  aiOpponentLabel String?
+  startedAt   DateTime    @default(now())
+  endedAt     DateTime?
+
+  room    CodingRoom    @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  results MatchResult[]
+
+  @@index([roomId])
+  @@index([status, startedAt])
+}
+
+// One row per player per match. userId is null for the AI opponent.
+model MatchResult {
+  id           String    @id @default(cuid())
+  matchId      String
+  userId       String?
+  testsPassed  Int       @default(0)
+  testsTotal   Int       @default(0)
+  score        Int       @default(0)
+  runtimeMs    Int?
+  status       String?
+  feedback     String?   @db.Text
+  code         String?   @db.Text
+  language     String?
+  analysis     Json?
+  submittedAt  DateTime?
+  isWinner     Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([matchId, userId])
+  @@index([userId])
+}
+
+model InterviewSession {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  level     String
+  role      String?
+  status    String   @default("IN_PROGRESS")
+  score     Int?
+  cameraCheckPassed Boolean  @default(false)
+  proctoringEvents  String[] @default([])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questions InterviewQuestion[]
+
+  @@index([userId, createdAt])
+}
+
+model InterviewQuestion {
+  id        String   @id @default(cuid())
+  sessionId String
+  position  Int
+  prompt    String
+  createdAt DateTime @default(now())
+  session   InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  answers   InterviewAnswer[]
+
+  @@unique([sessionId, position])
+}
+
+model InterviewAnswer {
+  id         String   @id @default(cuid())
+  questionId String
+  answer     String   @db.Text
+  feedback   String?  @db.Text
+  score      Int?
+  createdAt  DateTime @default(now())
+  question   InterviewQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId, createdAt])
+}
+
+// ---------- Resume Analysis ----------
+
+model ResumeAnalysis {
+  id                  String   @id @default(cuid())
+  userId              String
+  fileName            String
+  fileType            String
+  extractedText       String   @db.Text
+  targetJobTitle      String?
+  atsScore            Int
+  matchedSkills       String[] @default([])
+  missingKeywords     String[] @default([])
+  strengths           String[] @default([])
+  weaknesses          String[] @default([])
+  recommendations     String[] @default([])
+  sectionFeedback     Json
+  bulletImprovements  Json
+  jobDescriptionMatch Json?
+  tailoredQuestions   String[] @default([])
+  createdAt           DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+// ---------- Quizzes ----------
+
+model Quiz {
+  id              String     @id @default(cuid())
+  companyId       String
+  createdById     String?
+  title           String
+  description     String     @db.Text
+  instructions    String?    @db.Text
+  durationMinutes Int        @default(30)
+  status          QuizStatus @default(DRAFT)
+  totalMarks      Int        @default(0)
+  publishedAt     DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy   User?            @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  questions   QuizQuestion[]
+  submissions QuizSubmission[]
+
+  @@index([companyId, status])
+  @@index([status, publishedAt])
+}
+
+model QuizQuestion {
+  id                 String   @id @default(cuid())
+  quizId             String
+  position           Int
+  prompt             String   @db.Text
+  options            String[]
+  correctOptionIndex Int
+  marks              Int      @default(1)
+  explanation        String?  @db.Text
+  createdAt          DateTime @default(now())
+
+  quiz Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@unique([quizId, position])
+}
+
+model QuizSubmission {
+  id          String   @id @default(cuid())
+  quizId      String
+  candidateId String
+  answers     Int[]    @default([])
+  score       Int      @default(0)
+  totalMarks  Int      @default(0)
+  percentage  Int      @default(0)
+  submittedAt DateTime @default(now())
+
+  quiz      Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  candidate User @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@unique([quizId, candidateId])
+  @@index([candidateId, submittedAt])
+}
+
+// ---------- Practice Submissions ----------
+
+model PracticeSubmission {
+  id          String   @id @default(cuid())
+  userId      String
+  problemSlug String
+  language    String
+  code        String   @db.Text
+  status      String
+  testsPassed Int      @default(0)
+  testsTotal  Int      @default(0)
+  score       Int      @default(0)
+  runtimeMs   Int?
+  analysis    Json?
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, problemSlug])
+}
+
+// ---------- Coding Clash Matchmaking Queue ----------
+
+model MatchmakingQueue {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  difficulty    String
+  language      String
+  status        String   @default("WAITING")
+  matchedRoomId String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, difficulty, createdAt])
+}

@@ -1,0 +1,11 @@
+.git
+.github
+.next
+.next-dev
+node_modules
+npm-debug.log
+test-results
+e2e
+.env
+.env.local
+.env.*.local
