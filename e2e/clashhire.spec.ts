@@ -44,5 +44,9 @@ test("student can create a room and submit a solution", async ({ request }) => {
   expect(roomDataResponse.ok()).toBeTruthy();
   const match = (await roomDataResponse.json()).data.room.matches[0] as { id: string };
   const submit = await request.post(`/api/matches/${match.id}/submit`, { data: { language: "javascript", code: "function twoSum(nums, target) { return [0, 1]; }" } });
-  expect(submit.status()).toBe(201);
+  if (process.env.JUDGE0_BASE_URL) {
+    expect(submit.status()).toBe(201);
+  } else {
+    expect(submit.status()).toBe(400);
+  }
 });
