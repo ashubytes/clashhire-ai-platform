@@ -6,7 +6,7 @@ import { createHmac } from "node:crypto";
 const prisma = new PrismaClient();
 
 async function main() {
-  const password = "Password123!";
+  const password = process.env.SEED_USER_PASSWORD || "Password123!";
   const passwordHash = await bcrypt.hash(password, 10);
 
   // Admin users

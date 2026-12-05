@@ -8,7 +8,7 @@ test("register form creates a new student account", async ({ page }) => {
   await page.goto("/register");
   await page.getByLabel("Full name").fill("E2E Candidate");
   await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password").fill("E2e-Strong-Password-2026");
+  await page.getByLabel("Password", { exact: true }).fill("E2e-Strong-Password-2026");
   await page.getByRole("button", { name: /create account/i }).click();
   await expect(page).toHaveURL(/dashboard/);
 });
@@ -17,7 +17,7 @@ test("login form accepts a seeded student", async ({ page }) => {
   test.skip(!studentPassword, "Set E2E_STUDENT_PASSWORD to the seeded student's password.");
   await page.goto("/login");
   await page.getByLabel("Email address").fill(studentEmail);
-  await page.getByLabel("Password").fill(studentPassword!);
+  await page.getByLabel("Password", { exact: true }).fill(studentPassword!);
   await page.getByRole("button", { name: /sign in/i }).click();
   await expect(page).toHaveURL(/dashboard/);
 });
